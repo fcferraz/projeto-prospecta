@@ -1,159 +1,257 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { Mail, Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { supabase } from '../services/supabase';
-import { Mail, Lock, ArrowRight, Loader2 } from 'lucide-react';
 
-type Mode = 'signin' | 'signup' | 'forgot';
+type Modo = 'signin' | 'signup' | 'forgot';
 
 export function Login() {
+  const [modo, setModo] = useState<Modo>('signin');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState<Mode>('signin');
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [senha, setSenha] = useState('');
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState('');
+  const [sucesso, setSucesso] = useState('');
 
-  const switchMode = (next: Mode) => {
-    setMode(next);
-    setError(null);
-    setMessage(null);
-  };
+  function limparMensagens() {
+    setErro('');
+    setSucesso('');
+  }
 
-  const handleAuth = async (e: React.FormEvent) => {
+  function trocarModo(novoModo: Modo) {
+    limparMensagens();
+    setSenha('');
+    setModo(novoModo);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    setError(null);
-    setMessage(null);
+    limparMensagens();
+    setCarregando(true);
 
     try {
-      if (mode === 'signup') {
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-        });
+      if (modo === 'signin') {
+        const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
         if (error) throw error;
-        setMessage('Verifique seu e-mail para confirmar o cadastro!');
-      } else if (mode === 'forgot') {
+        // App.tsx detecta a sessão automaticamente via onAuthStateChange
+
+      } else if (modo === 'signup') {
+        const { error } = await supabase.auth.signUp({ email, password: senha });
+        if (error) throw error;
+        setSucesso('Conta criada! Verifique seu e-mail para confirmar o cadastro.');
+
+      } else if (modo === 'forgot') {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/reset-password`,
         });
         if (error) throw error;
-        setMessage('Enviamos um link de recuperação para o seu e-mail. Confira sua caixa de entrada.');
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (error) throw error;
+        setSucesso('Link de recuperação enviado! Verifique seu e-mail.');
       }
-    } catch (error: any) {
-      setError(error.message || 'Ocorreu um erro durante a autenticação.');
+    } catch (err: any) {
+      // Traduz as mensagens de erro mais comuns do Supabase
+      const msg: string = err?.message ?? 'Erro desconhecido';
+      if (msg.includes('Invalid login credentials')) {
+        setErro('E-mail ou senha incorretos.');
+      } else if (msg.includes('Email not confirmed')) {
+        setErro('Confirme seu e-mail antes de entrar.');
+      } else if (msg.includes('User already registered')) {
+        setErro('Este e-mail já está cadastrado. Faça login.');
+      } else if (msg.includes('Password should be at least')) {
+        setErro('A senha deve ter pelo menos 6 caracteres.');
+      } else {
+        setErro(msg);
+      }
     } finally {
-      setLoading(false);
+      setCarregando(false);
     }
+  }
+
+  // ── Títulos por modo ──────────────────────────────────────
+  const titulos: Record<Modo, { title: string; subtitle: string; btn: string }> = {
+    signin: {
+      title: 'Bem-vindo de volta',
+      subtitle: 'Entre na sua conta para continuar prospectando.',
+      btn: 'Entrar',
+    },
+    signup: {
+      title: 'Criar conta',
+      subtitle: 'Comece a prospectar clientes com IA gratuitamente.',
+      btn: 'Criar conta',
+    },
+    forgot: {
+      title: 'Recuperar senha',
+      subtitle: 'Enviaremos um link para você redefinir sua senha.',
+      btn: 'Enviar link',
+    },
   };
 
-  const headerTitle =
-    mode === 'signup' ? 'Criar sua conta'
-    : mode === 'forgot' ? 'Recuperar senha'
-    : 'Entrar no Prospecta';
-
-  const headerSubtitle =
-    mode === 'signup' ? 'Cadastre-se para começar a prospectar clientes com inteligência.'
-    : mode === 'forgot' ? 'Informe seu e-mail e enviaremos um link seguro para você redefinir sua senha.'
-    : 'Bem-vindo de volta! Insira seus dados para acessar sua base.';
-
-  const submitLabel =
-    mode === 'signup' ? 'Criar Conta'
-    : mode === 'forgot' ? 'Enviar link de recuperação'
-    : 'Acessar Plataforma';
+  const { title, subtitle, btn } = titulos[modo];
 
   return (
     <div className="login-wrapper">
       <div className="login-card">
-        <div className="login-header">
-          <div className="logo-icon-large">P</div>
-          <h2>{headerTitle}</h2>
-          <p>{headerSubtitle}</p>
+
+        {/* Logo */}
+        <div className="login-logo">
+          <div className="login-logo-icon">P</div>
+          <span className="login-logo-text">Prospecta</span>
         </div>
 
-        {error && <div className="alert error">{error}</div>}
-        {message && <div className="alert success">{message}</div>}
+        {/* Voltar (só no modo forgot) */}
+        {modo === 'forgot' && (
+          <button
+            onClick={() => trocarModo('signin')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.375rem',
+              color: 'var(--text-muted)',
+              fontSize: '0.8rem',
+              marginBottom: '1rem',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+            }}
+          >
+            <ArrowLeft size={14} />
+            Voltar ao login
+          </button>
+        )}
 
-        <form onSubmit={handleAuth} className="login-form">
+        <h2 className="login-title">{title}</h2>
+        <p className="login-subtitle">{subtitle}</p>
+
+        {/* Alerts */}
+        {erro && <div className="alert error" style={{ marginBottom: '1rem' }}>{erro}</div>}
+        {sucesso && <div className="alert success" style={{ marginBottom: '1rem' }}>{sucesso}</div>}
+
+        {/* Formulário */}
+        <form className="login-form" onSubmit={handleSubmit}>
+
+          {/* Campo e-mail */}
           <div className="input-group">
-            <label htmlFor="email">E-mail corporativo</label>
-            <div className="input-wrapper">
-              <Mail className="input-icon" size={18} />
+            <label htmlFor="email">E-mail</label>
+            <div style={{ position: 'relative' }}>
+              <Mail
+                size={16}
+                style={{
+                  position: 'absolute',
+                  left: '0.75rem',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--text-subtle)',
+                  pointerEvents: 'none',
+                }}
+              />
               <input
                 id="email"
                 type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nome@empresa.com"
                 required
+                autoComplete="email"
+                placeholder="voce@empresa.com"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                style={{ paddingLeft: '2.25rem' }}
               />
             </div>
           </div>
 
-          {mode !== 'forgot' && (
+          {/* Campo senha (não aparece no modo forgot) */}
+          {modo !== 'forgot' && (
             <div className="input-group">
-              <label htmlFor="password">Senha</label>
-              <div className="input-wrapper">
-                <Lock className="input-icon" size={18} />
-                <input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
+              <label htmlFor="senha">Senha</label>
+              <div style={{ position: 'relative' }}>
+                <Lock
+                  size={16}
+                  style={{
+                    position: 'absolute',
+                    left: '0.75rem',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: 'var(--text-subtle)',
+                    pointerEvents: 'none',
+                  }}
                 />
-              </div>
-              {mode === 'signin' && (
+                <input
+                  id="senha"
+                  type={mostrarSenha ? 'text' : 'password'}
+                  required
+                  autoComplete={modo === 'signup' ? 'new-password' : 'current-password'}
+                  placeholder={modo === 'signup' ? 'Mínimo 6 caracteres' : '••••••••'}
+                  value={senha}
+                  onChange={e => setSenha(e.target.value)}
+                  style={{ paddingLeft: '2.25rem', paddingRight: '2.5rem' }}
+                />
                 <button
                   type="button"
-                  className="btn-link forgot-link"
-                  onClick={() => switchMode('forgot')}
+                  onClick={() => setMostrarSenha(v => !v)}
+                  style={{
+                    position: 'absolute',
+                    right: '0.75rem',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: 'var(--text-subtle)',
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: 0,
+                    display: 'flex',
+                  }}
+                  tabIndex={-1}
                 >
-                  Esqueceu sua senha? Clique aqui
+                  {mostrarSenha ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
-              )}
+              </div>
             </div>
           )}
 
-          <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? (
-              <span className="flex-center"><Loader2 className="spinner" size={18} /> Aguarde...</span>
-            ) : (
-              <span className="flex-center">
-                {submitLabel}
-                <ArrowRight size={18} style={{marginLeft: '8px'}}/>
-              </span>
-            )}
+          {/* Link "Esqueceu a senha?" no modo signin */}
+          {modo === 'signin' && (
+            <div style={{ textAlign: 'right', marginTop: '-0.25rem' }}>
+              <button
+                type="button"
+                onClick={() => trocarModo('forgot')}
+                style={{
+                  fontSize: '0.8rem',
+                  color: 'var(--accent-primary)',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                }}
+              >
+                Esqueceu a senha?
+              </button>
+            </div>
+          )}
+
+          {/* Botão de submit */}
+          <button
+            type="submit"
+            className="btn btn-primary btn-full"
+            disabled={carregando}
+            style={{ marginTop: '0.25rem' }}
+          >
+            {carregando ? <span className="spinner" /> : btn}
           </button>
         </form>
 
-        <div className="login-footer">
-          {mode === 'forgot' ? (
-            <p>
-              Lembrou sua senha?
-              <button type="button" className="btn-link" onClick={() => switchMode('signin')}>
-                Voltar para o login
-              </button>
-            </p>
-          ) : (
-            <p>
-              {mode === 'signup' ? 'Já tem uma conta?' : 'Ainda não tem conta?'}
-              <button
-                type="button"
-                className="btn-link"
-                onClick={() => switchMode(mode === 'signup' ? 'signin' : 'signup')}
-              >
-                {mode === 'signup' ? 'Faça login aqui' : 'Crie uma agora'}
-              </button>
-            </p>
-          )}
-        </div>
+        {/* Footer: alternar entre signin e signup */}
+        {modo !== 'forgot' && (
+          <div className="login-footer">
+            {modo === 'signin' ? (
+              <>
+                Não tem conta?{' '}
+                <button onClick={() => trocarModo('signup')}>Criar conta grátis</button>
+              </>
+            ) : (
+              <>
+                Já tem conta?{' '}
+                <button onClick={() => trocarModo('signin')}>Entrar</button>
+              </>
+            )}
+          </div>
+        )}
+
       </div>
     </div>
   );

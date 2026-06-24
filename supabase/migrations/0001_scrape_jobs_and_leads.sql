@@ -1,111 +1,101 @@
--- =========================================================
--- Prospecta — Migração 0001
--- Tabelas para rastrear raspagens e leads coletados
--- =========================================================
+-- 0001_scrape_jobs_and_leads.sql
+-- Tabelas de jobs de raspagem e leads encontrados.
+-- Execute APÓS 0000_user_settings.sql.
 
--- -----------------------------
--- Tabela: scrape_jobs
--- Cada execução de raspagem (ex.: "Clínicas em SP")
--- -----------------------------
+-- ── scrape_jobs ──────────────────────────────────────────────
 create table if not exists public.scrape_jobs (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
-  source text not null default 'google_maps',
-  segmento text not null,
-  localizacao text not null,
-  quantidade_solicitada int not null,
-  quantidade_retornada int not null default 0,
-  status text not null default 'success', -- success | error | running
-  error_message text,
-  created_at timestamptz not null default now()
+  id                    uuid primary key default gen_random_uuid(),
+  user_id               uuid not null references auth.users(id) on delete cascade,
+  segmento              text not null,
+  localizacao           text not null,
+  quantidade_solicitada integer not null default 20,
+  quantidade_retornada  integer,
+  status                text not null default 'running'
+                          check (status in ('running', 'success', 'error')),
+  erro                  text,
+  created_at            timestamptz default now(),
+  updated_at            timestamptz default now()
 );
 
-create index if not exists scrape_jobs_user_created_idx
-  on public.scrape_jobs (user_id, created_at desc);
+alter table public.scrape_jobs enable row level security;
 
--- -----------------------------
--- Tabela: leads
--- Cada empresa retornada por uma raspagem
--- -----------------------------
+create policy "Usuário vê próprios jobs"
+  on public.scrape_jobs for select
+  using (auth.uid() = user_id);
+
+create policy "Usuário insere próprios jobs"
+  on public.scrape_jobs for insert
+  with check (auth.uid() = user_id);
+
+create policy "Usuário atualiza próprios jobs"
+  on public.scrape_jobs for update
+  using (auth.uid() = user_id);
+
+create trigger trg_scrape_jobs_updated_at
+  before update on public.scrape_jobs
+  for each row execute function public.set_updated_at();
+
+-- ── leads ────────────────────────────────────────────────────
 create table if not exists public.leads (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
-  scrape_job_id uuid references public.scrape_jobs(id) on delete set null,
-  source text not null default 'google_maps',
+  id                uuid primary key default gen_random_uuid(),
+  user_id           uuid not null references auth.users(id) on delete cascade,
+  scrape_job_id     uuid references public.scrape_jobs(id) on delete set null,
 
-  nome_empresa text not null,
-  categoria text,
-  endereco text,
-  cidade text,
-  estado text,
-  pais text,
+  -- Dados básicos do Google Maps
+  nome_empresa      text not null,
+  telefone          text,
+  endereco          text,
+  localizacao       text,
+  setor             text,
+  website           text,
+  rating            numeric(3,1),
+  total_reviews     integer,
+  place_id          text,
 
-  telefone text,
-  email text,
-  website text,
+  -- Dados enriquecidos via Firecrawl
+  email             text,
+  descricao         text,
+  enriquecido       boolean default false,
+  enriquecido_em    timestamptz,
 
-  avaliacao numeric(3,2),
-  num_avaliacoes int,
+  -- Envio de e-mail
+  email_gerado      text,
+  email_enviado     boolean default false,
+  email_enviado_em  timestamptz,
 
-  google_maps_url text,
-  place_id text,
+  -- Payload bruto da raspagem
+  raw_data          jsonb,
 
-  raw_data jsonb,
-
-  email_enviado boolean not null default false,
-  email_enviado_em timestamptz,
-
-  created_at timestamptz not null default now()
+  created_at        timestamptz default now(),
+  updated_at        timestamptz default now()
 );
 
-create index if not exists leads_user_created_idx
-  on public.leads (user_id, created_at desc);
-
-create index if not exists leads_user_email_enviado_idx
-  on public.leads (user_id, email_enviado);
-
-create index if not exists leads_scrape_job_idx
-  on public.leads (scrape_job_id);
-
--- Evita duplicar a mesma empresa para o mesmo usuário
-create unique index if not exists leads_user_place_unique
-  on public.leads (user_id, place_id)
+-- Índice único: evita duplicar a mesma empresa pro mesmo usuário
+create unique index if not exists idx_leads_user_place
+  on public.leads(user_id, place_id)
   where place_id is not null;
 
--- -----------------------------
--- RLS — cada usuário só vê os próprios dados
--- -----------------------------
-alter table public.scrape_jobs enable row level security;
+create index if not exists idx_leads_user_id on public.leads(user_id);
+create index if not exists idx_leads_scrape_job on public.leads(scrape_job_id);
+
 alter table public.leads enable row level security;
 
-drop policy if exists "scrape_jobs_select_own" on public.scrape_jobs;
-create policy "scrape_jobs_select_own" on public.scrape_jobs
-  for select using (auth.uid() = user_id);
+create policy "Usuário vê próprios leads"
+  on public.leads for select
+  using (auth.uid() = user_id);
 
-drop policy if exists "scrape_jobs_insert_own" on public.scrape_jobs;
-create policy "scrape_jobs_insert_own" on public.scrape_jobs
-  for insert with check (auth.uid() = user_id);
+create policy "Usuário insere próprios leads"
+  on public.leads for insert
+  with check (auth.uid() = user_id);
 
-drop policy if exists "scrape_jobs_update_own" on public.scrape_jobs;
-create policy "scrape_jobs_update_own" on public.scrape_jobs
-  for update using (auth.uid() = user_id);
+create policy "Usuário atualiza próprios leads"
+  on public.leads for update
+  using (auth.uid() = user_id);
 
-drop policy if exists "scrape_jobs_delete_own" on public.scrape_jobs;
-create policy "scrape_jobs_delete_own" on public.scrape_jobs
-  for delete using (auth.uid() = user_id);
+create policy "Usuário deleta próprios leads"
+  on public.leads for delete
+  using (auth.uid() = user_id);
 
-drop policy if exists "leads_select_own" on public.leads;
-create policy "leads_select_own" on public.leads
-  for select using (auth.uid() = user_id);
-
-drop policy if exists "leads_insert_own" on public.leads;
-create policy "leads_insert_own" on public.leads
-  for insert with check (auth.uid() = user_id);
-
-drop policy if exists "leads_update_own" on public.leads;
-create policy "leads_update_own" on public.leads
-  for update using (auth.uid() = user_id);
-
-drop policy if exists "leads_delete_own" on public.leads;
-create policy "leads_delete_own" on public.leads
-  for delete using (auth.uid() = user_id);
+create trigger trg_leads_updated_at
+  before update on public.leads
+  for each row execute function public.set_updated_at();

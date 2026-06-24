@@ -1,107 +1,180 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { Lock, Eye, EyeOff, CheckCircle } from 'lucide-react';
 import { supabase } from '../services/supabase';
-import { Lock, ArrowRight, Loader2, CheckCircle2 } from 'lucide-react';
 
 export function ResetPassword() {
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [novaSenha, setNovaSenha] = useState('');
+  const [confirmar, setConfirmar] = useState('');
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState('');
+  const [concluido, setConcluido] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
+    setErro('');
 
-    if (password.length < 6) {
-      setError('A senha precisa ter pelo menos 6 caracteres.');
+    if (novaSenha.length < 6) {
+      setErro('A nova senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (novaSenha !== confirmar) {
+      setErro('As senhas não coincidem.');
       return;
     }
 
-    if (password !== confirmPassword) {
-      setError('As senhas não coincidem. Verifique e tente novamente.');
-      return;
-    }
-
-    setLoading(true);
+    setCarregando(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password });
+      const { error } = await supabase.auth.updateUser({ password: novaSenha });
       if (error) throw error;
-      setSuccess(true);
+
+      setConcluido(true);
+
+      // Aguarda 2s para o usuário ler a mensagem e depois faz logout + redireciona
       setTimeout(async () => {
         await supabase.auth.signOut();
         window.location.href = '/';
       }, 2500);
-    } catch (error: any) {
-      setError(error.message || 'Não foi possível atualizar sua senha. Tente novamente.');
+
+    } catch (err: any) {
+      const msg: string = err?.message ?? 'Erro desconhecido';
+      if (msg.includes('New password should be different')) {
+        setErro('A nova senha deve ser diferente da atual.');
+      } else {
+        setErro(msg);
+      }
     } finally {
-      setLoading(false);
+      setCarregando(false);
     }
-  };
+  }
 
   return (
     <div className="login-wrapper">
       <div className="login-card">
-        <div className="login-header">
-          <div className="logo-icon-large">P</div>
-          <h2>Definir nova senha</h2>
-          <p>Crie uma nova senha segura para acessar sua conta no Prospecta.</p>
+
+        {/* Logo */}
+        <div className="login-logo">
+          <div className="login-logo-icon">P</div>
+          <span className="login-logo-text">Prospecta</span>
         </div>
 
-        {error && <div className="alert error">{error}</div>}
-        {success && (
-          <div className="alert success flex-center" style={{ gap: '0.5rem' }}>
-            <CheckCircle2 size={18} />
-            Senha atualizada! Redirecionando para o login...
+        {concluido ? (
+          /* ── Tela de sucesso ── */
+          <div style={{ textAlign: 'center', padding: '1rem 0' }}>
+            <CheckCircle
+              size={48}
+              color="var(--color-success)"
+              style={{ marginBottom: '1rem' }}
+            />
+            <h2 className="login-title" style={{ marginBottom: '0.5rem' }}>
+              Senha atualizada!
+            </h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
+              Redirecionando para o login...
+            </p>
           </div>
+        ) : (
+          /* ── Formulário ── */
+          <>
+            <h2 className="login-title">Redefinir senha</h2>
+            <p className="login-subtitle">
+              Escolha uma nova senha para a sua conta.
+            </p>
+
+            {erro && (
+              <div className="alert error" style={{ marginBottom: '1rem' }}>
+                {erro}
+              </div>
+            )}
+
+            <form className="login-form" onSubmit={handleSubmit}>
+
+              <div className="input-group">
+                <label htmlFor="nova-senha">Nova senha</label>
+                <div style={{ position: 'relative' }}>
+                  <Lock
+                    size={16}
+                    style={{
+                      position: 'absolute',
+                      left: '0.75rem',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'var(--text-subtle)',
+                      pointerEvents: 'none',
+                    }}
+                  />
+                  <input
+                    id="nova-senha"
+                    type={mostrarSenha ? 'text' : 'password'}
+                    required
+                    autoComplete="new-password"
+                    placeholder="Mínimo 6 caracteres"
+                    value={novaSenha}
+                    onChange={e => setNovaSenha(e.target.value)}
+                    style={{ paddingLeft: '2.25rem', paddingRight: '2.5rem' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setMostrarSenha(v => !v)}
+                    style={{
+                      position: 'absolute',
+                      right: '0.75rem',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'var(--text-subtle)',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      padding: 0,
+                      display: 'flex',
+                    }}
+                    tabIndex={-1}
+                  >
+                    {mostrarSenha ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="input-group">
+                <label htmlFor="confirmar-senha">Confirmar nova senha</label>
+                <div style={{ position: 'relative' }}>
+                  <Lock
+                    size={16}
+                    style={{
+                      position: 'absolute',
+                      left: '0.75rem',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'var(--text-subtle)',
+                      pointerEvents: 'none',
+                    }}
+                  />
+                  <input
+                    id="confirmar-senha"
+                    type={mostrarSenha ? 'text' : 'password'}
+                    required
+                    autoComplete="new-password"
+                    placeholder="Repita a senha"
+                    value={confirmar}
+                    onChange={e => setConfirmar(e.target.value)}
+                    style={{ paddingLeft: '2.25rem' }}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="btn btn-primary btn-full"
+                disabled={carregando}
+                style={{ marginTop: '0.25rem' }}
+              >
+                {carregando ? <span className="spinner" /> : 'Salvar nova senha'}
+              </button>
+
+            </form>
+          </>
         )}
 
-        {!success && (
-          <form onSubmit={handleSubmit} className="login-form">
-            <div className="input-group">
-              <label htmlFor="password">Nova senha</label>
-              <div className="input-wrapper">
-                <Lock className="input-icon" size={18} />
-                <input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                  minLength={6}
-                />
-              </div>
-            </div>
-
-            <div className="input-group">
-              <label htmlFor="confirm-password">Confirme a nova senha</label>
-              <div className="input-wrapper">
-                <Lock className="input-icon" size={18} />
-                <input
-                  id="confirm-password"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                  minLength={6}
-                />
-              </div>
-            </div>
-
-            <button type="submit" className="btn-primary" disabled={loading}>
-              {loading ? (
-                <span className="flex-center"><Loader2 className="spinner" size={18} /> Aguarde...</span>
-              ) : (
-                <span className="flex-center">
-                  Salvar nova senha
-                  <ArrowRight size={18} style={{ marginLeft: '8px' }} />
-                </span>
-              )}
-            </button>
-          </form>
-        )}
       </div>
     </div>
   );
